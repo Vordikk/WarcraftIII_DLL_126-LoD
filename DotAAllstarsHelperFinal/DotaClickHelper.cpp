@@ -2659,8 +2659,10 @@ int ProcessCourierCircleHelper(HWND hWnd, unsigned int& Msg, const WPARAM& wPara
 					}
 				}
 			}
+		}
 		
 		if (CircleHelperEnabled && IsGameFrameActive() && /*(*/ Msg == WM_KEYDOWN /*|| Msg == WM_KEYUP ) */)
+		{
 			if (
 				wParam == 'Z' ||
 				wParam == 'U' ||
