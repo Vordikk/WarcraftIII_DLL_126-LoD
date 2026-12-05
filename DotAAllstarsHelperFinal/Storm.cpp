@@ -170,20 +170,8 @@ namespace Storm {
 			MessageBoxA(0, templog, "Error1", 0);
 			return 0;
 		}
-		if (SetInfoObjDebugVal)
-		{
-			for (unsigned int i = 0; i < LeakHelperList.size(); i++)
-			{
-				if (LeakHelperList[i].memaddr == addr)
-				{
-					LeakHelperList.erase(LeakHelperList.begin() + i);
-					break;
-				}
-			}
-		}
-
-		if (!StormAvailable)
-			return 0;
+		if (!StormAvailable || !AddrMemReAlloc)
+			return nullptr;
 
 		void* retval = aero::generic_std_call<void*>(
 			AddrMemReAlloc,
@@ -194,12 +182,18 @@ namespace Storm {
 			0
 			);
 
-		if (SetInfoObjDebugVal)
+		// Keep the original tracking entry on failure. Update owned blocks only.
+		if (retval)
 		{
-			StormLeakHelper tmpleak = StormLeakHelper();
-			tmpleak.retaddr = (int)retaddr;
-			tmpleak.memaddr = retval;
-			LeakHelperList.push_back(tmpleak);
+			for (auto& entry : LeakHelperList)
+			{
+				if (entry.memaddr == addr)
+				{
+					entry.memaddr = retval;
+					entry.retaddr = (int)retaddr;
+					break;
+				}
+			}
 		}
 		return retval;
 	}
