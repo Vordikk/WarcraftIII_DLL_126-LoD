@@ -82,7 +82,7 @@ public:
 	void Clear()
 	{
 		//	memoryleakcheck--;
-		if (buf != NULL && length > 0)
+		if (buf != NULL)
 		{
 			if (NeedClear)
 				Storm::MemFree(buf);
@@ -94,8 +94,7 @@ public:
 
 	StormBuffer& copy_to_new(const StormBuffer& CopyObject)
 	{
-		Resize(CopyObject.length);
-		std::memcpy(buf, CopyObject.buf, length);
+		Copy(CopyObject);
 		return (*this);
 	}
 
@@ -106,8 +105,25 @@ public:
 
 	void Copy(const StormBuffer& a)
 	{
-		Resize(a.length);
-		std::memcpy(buf, a.buf, length);
+		if (this == &a)
+			return;
+		if (!a.length)
+		{
+			Clear();
+			return;
+		}
+		if (!a.buf)
+			return;
+		// Copy before releasing this buffer: a may be a borrowed view into it.
+		const unsigned long newLength = a.length;
+		unsigned char* newBuffer = (unsigned char*)Storm::MemAlloc(newLength);
+		if (!newBuffer)
+			return;
+		std::memcpy(newBuffer, a.buf, newLength);
+		Clear();
+		buf = newBuffer;
+		length = newLength;
+		NeedClear = true;
 	}
 
 	StormBuffer(const StormBuffer& CopyObject)
@@ -118,9 +134,16 @@ public:
 
 	StormBuffer& operator =(const StormBuffer& CopyObject)
 	{
+		// Legacy assignment borrows the source buffer; Copy() makes an owned copy.
+		if (this == &CopyObject)
+			return (*this);
+		if (buf && buf == CopyObject.buf)
+		{
+			// Keep any existing ownership when both objects refer to the same block.
+			length = CopyObject.length;
+			return (*this);
+		}
 		Clear();
-		/*Resize( CopyObject.length );
-		std::memcpy( buf, CopyObject.GetData( ), length );*/
 		length = CopyObject.length;
 		buf = CopyObject.buf;
 		return (*this);
