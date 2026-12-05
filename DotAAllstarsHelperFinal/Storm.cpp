@@ -48,6 +48,9 @@ namespace Storm {
 		FileCloseArchive = (PROTOTYPE_FileArchiveClose)GetProcAddress((HMODULE)hModule, (LPCSTR)252);
 		StringGetHash = (PROTOTYPE_StringGetHash)GetProcAddress((HMODULE)hModule, (LPCSTR)590);
 		AddrMemAlloc = (void*)GetProcAddress((HMODULE)hModule, (LPCSTR)401);
+		// Use the original Storm allocator export without installing a global hook.
+		AddrMemFree = (void*)GetProcAddress((HMODULE)hModule, (LPCSTR)403);
+		MemFree_ptr = reinterpret_cast<PROTOTYPE_MemFree>(AddrMemFree);
 
 /*
 		MemFree_org = (PROTOTYPE_MemFree)GetProcAddress((HMODULE)hModule, (LPCSTR)403);
@@ -113,6 +116,8 @@ namespace Storm {
 
 	void ClearAllLeaks()
 	{
+		if (!MemFree_ptr)
+			return;
 		for (auto s : LeakHelperList)
 		{
 			MemFree_ptr(s.memaddr, "delete", -1, 0);
@@ -122,6 +127,8 @@ namespace Storm {
 
 	void* __stdcall MemFree(void* addr, const char* sourcename, int sourceline, unsigned int flags)
 	{
+		if (!MemFree_ptr || !addr)
+			return nullptr;
 		bool FounMem = false;
 		auto is_even = [&](StormLeakHelper s) { return s.memaddr == addr; };
 
