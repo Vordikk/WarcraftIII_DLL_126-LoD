@@ -1,5 +1,6 @@
 
 #include <filesystem>
+#include <climits>
 #include "Main.h"
 #include "Storm.h"
 #include "RawImageApi.h"
@@ -1568,52 +1569,48 @@ void ProcessMdx(std::string filename, unsigned char** OutDataPointer, size_t* Ou
 
 	if (!FullPatchData.empty())
 	{
-		ICONMDLCACHE tmpih;
-		int FoundOldHelper = GetFromIconMdlCache(filename, tmpih);
-
-
-		if (FoundOldHelper)
+		// ModelBytes can already be owned by the cache after model scaling.
+		// Update the real cache entry, not a copy of it, before releasing the old buffer.
+		const size_t maxAllocation = static_cast<size_t>(UINT_MAX) - 4;
+		if (sz <= maxAllocation && FullPatchData.size() <= maxAllocation - sz)
 		{
-			StormBuffer ResultBuffer;
-			ResultBuffer.buf = (unsigned char*)Storm::MemAlloc(tmpih.size + FullPatchData.size());
+			const size_t newSize = sz + FullPatchData.size();
+			unsigned char* newBuffer = (unsigned char*)Storm::MemAlloc(static_cast<unsigned int>(newSize));
+			if (newBuffer)
+			{
+				std::memcpy(newBuffer, ModelBytes, sz);
+				std::memcpy(newBuffer + sz, FullPatchData.data(), FullPatchData.size());
 
-			ResultBuffer.length = tmpih.size + FullPatchData.size();
+				const size_t nameLength = filename.length();
+				const auto nameHash = GetBufHash(filename.c_str(), nameLength);
+				auto cached = std::find_if(ICONMDLCACHELIST.begin(), ICONMDLCACHELIST.end(),
+					[&](const ICONMDLCACHE& entry) {
+						return entry.buf == ModelBytes && entry.hashlen == nameLength && entry._hash == nameHash;
+					});
+				unsigned char* oldCachedBuffer = nullptr;
+				if (cached != ICONMDLCACHELIST.end())
+				{
+					oldCachedBuffer = cached->buf;
+					cached->buf = newBuffer;
+					cached->size = newSize;
+				}
+				else
+				{
+					ICONMDLCACHE entry{};
+					entry.buf = newBuffer;
+					entry.size = newSize;
+					entry.hashlen = nameLength;
+					entry._hash = nameHash;
+					ICONMDLCACHELIST.push_back(entry);
+				}
+				*OutDataPointer = newBuffer;
+				*OutSize = newSize;
+				ModelBytes = newBuffer;
+				sz = newSize;
 
-			std::memcpy(&ResultBuffer.buf[0], tmpih.buf, sz);
-
-			std::memcpy(&ResultBuffer.buf[sz], &FullPatchData[0], FullPatchData.size());
-
-			Storm::MemFree(tmpih.buf);
-			tmpih.buf = ResultBuffer.buf;
-			tmpih.size = ResultBuffer.length;
-			*OutDataPointer = tmpih.buf;
-			*OutSize = tmpih.size;
-		}
-		else
-		{
-			StormBuffer ResultBuffer;
-			ResultBuffer.buf = (unsigned char*)Storm::MemAlloc(sz + FullPatchData.size());
-			ResultBuffer.length = sz + FullPatchData.size();
-			std::memcpy(&ResultBuffer.buf[0], ModelBytes, sz);
-			std::memcpy(&ResultBuffer.buf[sz], &FullPatchData[0], FullPatchData.size());
-
-			tmpih.buf = ResultBuffer.buf;
-			tmpih.size = ResultBuffer.length;
-
-			tmpih.hashlen = filename.length();
-			tmpih._hash = GetBufHash(filename.c_str(), tmpih.hashlen);
-			ICONMDLCACHELIST.push_back(tmpih);
-
-			// �� ������� ���� ������� ��� ������ �� ����
-			//Storm::MemFree((void*)*OutDataPointer);
-
-
-			*OutDataPointer = tmpih.buf;
-			*OutSize = tmpih.size;
-
-			ModelBytes = (unsigned char*)tmpih.buf;
-			sz = tmpih.size;
-
+				if (oldCachedBuffer)
+					Storm::MemFree(oldCachedBuffer);
+			}
 		}
 
 		//if (IsKeyPressed('0') && FileExist(".\\Test1234.mdx"))
