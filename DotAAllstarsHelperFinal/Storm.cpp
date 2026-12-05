@@ -4,6 +4,7 @@
 #include <new>
 #include <cstdlib>
 #include <vector>
+#include <climits>
 
 namespace Storm {
 
@@ -77,8 +78,8 @@ namespace Storm {
 		auto retaddr = _ReturnAddress();
 
 
-		if (!StormAvailable)
-			return 0;
+		if (!StormAvailable || !AddrMemAlloc || size > UINT_MAX - 4)
+			return nullptr;
 
 		void* retval = aero::generic_std_call<void*>(
 			AddrMemAlloc,
@@ -89,7 +90,10 @@ namespace Storm {
 			);
 
 		if (!retval)
+		{
 			MessageBoxA(0, "Storm error. No memory!", "Fatal error", 0);
+			return nullptr;
+		}
 
 		AllocationCount++;
 		StormLeakHelper tmpleak = StormLeakHelper();
@@ -120,9 +124,11 @@ namespace Storm {
 			return;
 		for (auto s : LeakHelperList)
 		{
-			MemFree_ptr(s.memaddr, "delete", -1, 0);
+			if (s.memaddr)
+				MemFree_ptr(s.memaddr, "delete", -1, 0);
 		}
 		LeakHelperList.clear();
+		AllocationCount = 0;
 	}
 
 	void* __stdcall MemFree(void* addr, const char* sourcename, int sourceline, unsigned int flags)
