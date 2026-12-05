@@ -24,8 +24,8 @@ class StormBuffer
 private:
 
 public:
-	unsigned char* buf;
-	unsigned long length;
+	unsigned char* buf = nullptr;
+	unsigned long length = 0;
 	bool NeedClear = false;
 	~StormBuffer( )
 	{
